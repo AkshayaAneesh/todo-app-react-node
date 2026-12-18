@@ -1,18 +1,15 @@
-
-name: Todo App CI-CD
+name: CI-CD
 
 on:
   push:
-    branches:
-      - main
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
-
   build-and-push:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout source code
+      - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Login to Docker Hub
@@ -21,24 +18,28 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push backend
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and Push Backend
         uses: docker/build-push-action@v6
         with:
           context: ./backend
+          file: ./backend/Dockerfile
           push: true
           tags: akshhayaa/todo-app-backend:latest
 
-      - name: Build and push frontend
+      - name: Build and Push Frontend
         uses: docker/build-push-action@v6
         with:
           context: ./frontend
+          file: ./frontend/Dockerfile
           push: true
           tags: akshhayaa/todo-app-frontend:latest
 
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
-
     steps:
       - name: Deploy to EC2
         uses: appleboy/ssh-action@v1.2.2
@@ -53,20 +54,8 @@ jobs:
             sudo docker pull akshhayaa/todo-app-backend:latest
             sudo docker pull akshhayaa/todo-app-frontend:latest
 
-            sudo docker rm -f todoapp-backendcontainer
-            sudo docker rm -f todoapp-frontendcontainer
+            sudo docker rm -f todoapp-backendcontainer || true
+            sudo docker rm -f todoapp-frontendcontainer || true
 
-            sudo docker run -d \
-              --name todoapp-backendcontainer \
-              --network todoapp-network \
-              -p 5001:5000 \
-              -e MONGO_URI="$MONGO_URI" \
-              akshhayaa/todo-app-backend:latest
-
-            sudo docker run -d \
-              --name todoapp-frontendcontainer \
-              --network todoapp-network \
-              -p 80:80 \
-              akshhayaa/todo-app-frontend:latest
-
-            sudo docker ps
+            sudo docker run -d --name todoapp-backendcontainer -p 5000:5000 -e MONGO_URI=$MONGO_URI akshhayaa/todo-app-backend:latest
+            sudo docker run -d --name todoapp-frontendcontainer -p 80:80 akshhayaa/todo-app-frontend:latest
